@@ -526,7 +526,7 @@ export default function Featured() {
           </button>
           <div className="sc-frame" ref={frame}>
             <div className="sc-tilt">
-              <a className="sc-link" href={p.url} target="_blank" rel="noopener noreferrer" aria-label={label} draggable={false}>
+              <a className="sc-link" href={p.url} target="_blank" rel="noopener noreferrer" draggable={false}>
                 <span className="browser__bar sc-bar" aria-hidden="true">
                   <i />
                   <i />
@@ -543,6 +543,9 @@ export default function Featured() {
                     <img ref={imgB} className="sc-img" alt="" decoding="async" draggable={false} />
                   </div>
                   <canvas ref={canvas} className="sc-canvas" aria-hidden="true" />
+                  <span className="sr-only">
+                    {t.card.view} {t.card.newTab}
+                  </span>
                   <span className="sc-open-m" aria-hidden="true">
                     {t.card.view}
                     <Arrow />
@@ -596,7 +599,7 @@ export default function Featured() {
             <ol className="sc-prog" ref={prog}>
               {LIST.map((q, i) => (
                 <li key={q.slug}>
-                  <button type="button" onClick={() => jump(i)} aria-label={t.featured.goTo(q.name)} aria-current={i === idx ? 'true' : undefined}>
+                  <button type="button" onClick={() => jump(i)} aria-label={`${pad(i + 1)} — ${t.featured.goTo(q.name)}`} aria-current={i === idx ? 'true' : undefined}>
                     <span className="sc-prog__n">{pad(i + 1)}</span>
                     <span className="sc-prog__bar">
                       <i className="sc-fill" />

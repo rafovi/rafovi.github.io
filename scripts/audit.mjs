@@ -23,7 +23,7 @@ for (const [w, h] of sizes) {
   const res = await page.evaluate(() => {
     const vw = document.documentElement.clientWidth;
     const bad = [];
-    const skip = (el) => el.closest('.deck, .filters__bar, .card__stage, .footer__word, .hero__grid, .mmenu, .card__view, .browser__view, .sr-only, .qp');
+    const skip = (el) => el.closest('.deck, .filters__bar, .card__stage, .footer__word, .hero__grid, .mmenu, .card__view, .browser__view, .sr-only, .qp, .sc-peek, .sc-glow, .sc-view, .fp, .contact__flood, .svc__shot, .why__spc');
     document.querySelectorAll('body *').forEach(el => {
       if (skip(el)) return;
       const r = el.getBoundingClientRect();

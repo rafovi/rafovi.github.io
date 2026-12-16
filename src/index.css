@@ -2882,7 +2882,7 @@ html.motion .spc--tree path {
   padding: 0;
   list-style: none;
   font-size: 15px;
-  color: #6b6b6b;
+  color: #8a8a87;
 }
 .proc__nav li {
   display: flex;
@@ -3062,7 +3062,10 @@ html.motion .spc--tree path {
   inset: 0;
   background: #c5ff41;
   transform: translateY(calc(100% + 14vw));
-  transition: transform 1.25s var(--ease-io);
+  visibility: hidden;
+  transition:
+    transform 1.25s var(--ease-io),
+    visibility 0s linear 1.25s;
   pointer-events: none;
 }
 .contact__flood::before {
@@ -3077,6 +3080,10 @@ html.motion .spc--tree path {
 }
 .contact.is-lime .contact__flood {
   transform: none;
+  visibility: visible;
+  transition:
+    transform 1.25s var(--ease-io),
+    visibility 0s;
 }
 .contact.is-lime {
   --fg: #121212;

@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useLang } from '../i18n/LangContext'
 import { contactLinks } from '../config/site'
-import { isTouch, prefersReduced, ScrollTrigger } from '../lib/motion'
+import { gsap, isTouch, prefersReduced, ScrollTrigger } from '../lib/motion'
 import { Arrow, LinkButton, SectionLabel, useReveal } from './ui'
-import { WeightText, weightWave } from './WeightText'
+import { WeightText } from './WeightText'
 
 /**
  * Фінальний екран. Літери заголовка реагують на курсор: ближче — жирніші
@@ -19,8 +19,19 @@ export default function Contact() {
   useEffect(() => {
     const el = root.current!
     const title = el.querySelector<HTMLElement>('.contact__title')!
-    let tl: gsap.core.Timeline | undefined
-    const st = ScrollTrigger.create({ trigger: title, start: 'top 85%', once: true, onEnter: () => (tl = weightWave(title, { stagger: 0.03 })) })
+    let tl: gsap.core.Tween | undefined
+    // слова виринають знизу з легким поворотом — лише transform/opacity, без перерахунку тексту
+    const words = title.querySelectorAll<HTMLElement>('.wt-word')
+    if (!prefersReduced()) gsap.set(words, { yPercent: 70, rotation: 5, opacity: 0, transformOrigin: '0% 100%' })
+    const st = ScrollTrigger.create({
+      trigger: title,
+      start: 'top 85%',
+      once: true,
+      onEnter: () => {
+        if (prefersReduced()) return
+        tl = gsap.to(words, { yPercent: 0, rotation: 0, opacity: 1, duration: 1.2, ease: 'expo.out', stagger: 0.11, clearProps: 'transform,opacity' })
+      },
+    })
     // фінальний екран заливається лаймом, коли доходимо до нього (і світлішає назад при поверненні)
     const flood = ScrollTrigger.create({
       trigger: el,
@@ -86,7 +97,7 @@ export default function Contact() {
       <div className="contact__flood" aria-hidden="true" />
       <div className="wrap contact__inner">
         <SectionLabel index="07">{t.contact.label}</SectionLabel>
-        <WeightText as="h2" id="contact-title" className="contact__title wave-pending" lines={t.contact.title.map((l) => l.split(' '))} />
+        <WeightText as="h2" id="contact-title" className="contact__title" lines={t.contact.title.map((l) => l.split(' '))} />
         <div className="contact__row">
           <p className="contact__lead" data-reveal>
             {t.contact.lead}

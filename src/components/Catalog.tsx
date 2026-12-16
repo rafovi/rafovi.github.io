@@ -333,7 +333,7 @@ function Card({ p, slot, index }: { p: Project; slot: Slot; index: number }) {
       style={{ '--span': slot.span, '--f': slot.f, '--acc': p.accent } as React.CSSProperties}
       data-reveal
     >
-      <a ref={media} className="card__media flip-fade" href={p.url} target="_blank" rel="noopener noreferrer" aria-label={label}>
+      <a ref={media} className="card__media flip-fade" href={p.url} target="_blank" rel="noopener noreferrer">
         <div className="card__tilt">
           {slot.kind === 'd' ? (
             <>
@@ -361,6 +361,9 @@ function Card({ p, slot, index }: { p: Project; slot: Slot; index: number }) {
         <span className="card__go" aria-hidden="true">
           {t.card.view}
           <Arrow />
+        </span>
+        <span className="sr-only">
+          {t.card.view} {t.card.newTab}
         </span>
       </a>
       <div className="card__body">
@@ -479,10 +482,9 @@ function ProjectList({ list, filter }: { list: Project[]; filter: string }) {
     <>
       <ol className="cat-list" ref={ol}>
         {list.map((p, i) => {
-          const label = `${t.card.view}: ${p.name} ${t.card.newTab}`
           return (
             <li key={p.slug + filter} className="row" data-i={i} style={{ '--acc': p.accent } as React.CSSProperties}>
-              <a className="row__link" href={p.url} target="_blank" rel="noopener noreferrer" aria-label={label}>
+              <a className="row__link" href={p.url} target="_blank" rel="noopener noreferrer">
                 <span className="row__num flip-fade">{String(projects.indexOf(p) + 1).padStart(2, '0')}</span>
                 {!hoverable && (
                   <span className="row__thumb flip-fade" aria-hidden="true">
@@ -499,6 +501,9 @@ function ProjectList({ list, filter }: { list: Project[]; filter: string }) {
                 <span className="row__go flip-fade" aria-hidden="true">
                   <span className="row__go-txt">{t.card.view}</span>
                   <Arrow />
+                </span>
+                <span className="sr-only">
+                  {t.card.view} {t.card.newTab}
                 </span>
               </a>
               <button
