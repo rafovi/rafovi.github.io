@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useLang } from '../i18n/LangContext'
 import { projects, usedCategories } from '../data/projects'
-import { gsap, prefersReduced } from '../lib/motion'
+import { gsap, prefersReduced, ScrollTrigger } from '../lib/motion'
 import { SectionLabel, useReveal } from './ui'
 
 /** Про мене: текст «засвічується» слово за словом під час прокрутки */
@@ -28,6 +28,33 @@ export default function About() {
     }, el)
     return () => ctx.revert()
   }, [lang])
+
+  // числа рахуються від нуля, коли блок зʼявляється (один раз)
+  useEffect(() => {
+    const el = root.current!
+    if (prefersReduced()) return
+    const nums = [...el.querySelectorAll<HTMLElement>('.about__stats dd')].filter((d) => /^\d+$/.test(d.textContent ?? ''))
+    const ends = nums.map((d) => Number(d.textContent))
+    nums.forEach((d) => (d.textContent = '00'))
+    const st = ScrollTrigger.create({
+      trigger: el.querySelector('.about__stats'),
+      start: 'top 85%',
+      once: true,
+      onEnter: () =>
+        nums.forEach((d, i) => {
+          const end = ends[i]
+          const o = { v: 0 }
+          gsap.to(o, {
+            v: end,
+            duration: 1.4,
+            delay: i * 0.12,
+            ease: 'power3.out',
+            onUpdate: () => (d.textContent = String(Math.round(o.v)).padStart(2, '0')),
+          })
+        }),
+    })
+    return () => st.kill()
+  }, [])
 
   const stats = [
     { v: String(projects.length).padStart(2, '0'), k: t.about.projects },
