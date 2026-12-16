@@ -1,21 +1,24 @@
 // Довгий знімок сайту «як бачить людина»: прокручує сторінку колесом, знімає екран за екраном
 // і склеює. Закріплені (pinned) розділи й анімації появи виходять заповненими, без порожнеч.
 //   node scripts/longshot.mjs [slug ...]   → ../скрины/long/<slug>.png (1440 px завширшки)
+//   MOBILE=1 node scripts/longshot.mjs      → ../скрины/long-m/<slug>.png (телефон 390 px, щільність 1.5)
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import fs from 'node:fs';
 
-const OUT = process.env.OUT || '../скрины/long';
+const MOBILE = !!process.env.MOBILE;
+const OUT = process.env.OUT || (MOBILE ? '../скрины/long-m' : '../скрины/long');
 fs.mkdirSync(OUT, { recursive: true });
 const all = ['onyra', 'oretty', 'mirvo', 'flemio', 'orvena', 'klaro', 'clotwert', 'fatsion', 'tapie', 'velmora', 'lignaveo'];
 const list = process.argv.slice(2).length ? process.argv.slice(2) : all;
-const W = 1440;
-const H = 900;
+const W = MOBILE ? 390 : 1440;
+const H = MOBILE ? 844 : 900;
+const DPR = MOBILE ? 1.5 : 1;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await chromium.launch({ channel: 'msedge', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 
 async function shoot(slug) {
-  const page = await browser.newPage({ viewport: { width: W, height: H } });
+  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: DPR, isMobile: MOBILE, hasTouch: MOBILE });
   await page.goto(`https://rafovi.github.io/${slug}/`, { waitUntil: 'networkidle', timeout: 90000 });
   await page.evaluate(() => document.fonts.ready);
   await sleep(6500); // заставки
@@ -59,8 +62,8 @@ async function shoot(slug) {
     tiles.push({ y, buf: await page.screenshot() });
   }
   const total = last + H;
-  const img = sharp({ create: { width: W, height: total, channels: 3, background: '#ffffff' } }).composite(
-    tiles.map((t) => ({ input: t.buf, top: t.y, left: 0 })),
+  const img = sharp({ create: { width: Math.round(W * DPR), height: Math.round(total * DPR), channels: 3, background: '#ffffff' }, limitInputPixels: false }).composite(
+    tiles.map((t) => ({ input: t.buf, top: Math.round(t.y * DPR), left: 0 })),
   );
   await img.png().toFile(`${OUT}/${slug}.png`);
   await page.close();

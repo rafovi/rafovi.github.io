@@ -73,6 +73,8 @@ const ua = {
     next: 'Наступний проєкт',
     page: 'Сторінка',
     section: 'Розділ',
+    device: 'Версія сайту',
+    phoneHint: 'Гортайте телефонну версію',
   },
   services: {
     label: 'Послуги',
@@ -209,6 +211,8 @@ const en: Dict = {
     next: 'Next project',
     page: 'Page',
     section: 'Section',
+    device: 'Site version',
+    phoneHint: 'Scroll the mobile version',
   },
   services: {
     label: 'Services',

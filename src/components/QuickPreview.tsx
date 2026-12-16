@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Monitor, Smartphone, X } from 'lucide-react'
 import { useLang } from '../i18n/LangContext'
 import { categoryLabel, projects, projectTypes } from '../data/projects'
 import { asset, gsap, lockScroll, prefersReduced } from '../lib/motion'
 import { Arrow } from './ui'
+import mobileLong from '../data/mobileLong.json'
 
 type Props = { slug: string; from: DOMRect | null; onClose: () => void; onSwitch: (slug: string) => void }
 
@@ -19,6 +20,9 @@ export default function QuickPreview({ slug, from, onClose, onSwitch }: Props) {
   const panel = useRef<HTMLDivElement>(null)
   const closing = useRef(false)
   const [view, setView] = useState(0)
+  const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
+  const parts = (mobileLong as Record<string, number>)[p.slug] ?? 0
+  const phoneShots = parts ? Array.from({ length: parts }, (_, i) => `projects/${p.slug}/mobile-long-${i + 1}.webp`) : [p.images.mobile]
   const returnFocus = useRef<HTMLElement | null>(document.activeElement as HTMLElement)
   const views = [p.images.long, ...p.images.extra]
 
@@ -114,10 +118,53 @@ export default function QuickPreview({ slug, from, onClose, onSwitch }: Props) {
     if (slug === firstSlug.current) return
     firstSlug.current = slug
     panel.current!.querySelector('.qp__frame-view')?.scrollTo(0, 0)
+    panel.current!.querySelector('.qp__phone-view')?.scrollTo(0, 0)
     panel.current!.scrollTo?.(0, 0)
     if (prefersReduced()) return
     gsap.fromTo(panel.current!.querySelectorAll('.qp__in'), { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.45, stagger: 0.04, ease: 'power3.out' })
   }, [slug])
+
+  // зміна «Компʼютер / Телефон»: новий пристрій виринає з глибини
+  const firstDevice = useRef(true)
+  useLayoutEffect(() => {
+    if (firstDevice.current) {
+      firstDevice.current = false
+      return
+    }
+    if (prefersReduced()) return
+    const st = panel.current!.querySelector('.qp__stage')
+    gsap.fromTo(st, { opacity: 0, scale: 0.94, y: 18 }, { opacity: 1, scale: 1, y: 0, duration: 0.55, ease: 'expo.out', clearProps: 'transform,opacity' })
+    gsap.fromTo(panel.current!.querySelector('.qp__side-shot'), { opacity: 0, x: 20 }, { opacity: 1, x: 0, duration: 0.5, ease: 'power3.out', delay: 0.08, clearProps: 'transform,opacity' })
+  }, [device])
+
+  // свайп ліворуч/праворуч на сенсорному екрані — наступний / попередній проєкт
+  useEffect(() => {
+    const el = panel.current!
+    let x0 = 0
+    let y0 = 0
+    let t0 = 0
+    const start = (e: TouchEvent) => {
+      x0 = e.touches[0].clientX
+      y0 = e.touches[0].clientY
+      t0 = Date.now()
+    }
+    const end = (e: TouchEvent) => {
+      const t = e.changedTouches[0]
+      const dx = t.clientX - x0
+      const dy = t.clientY - y0
+      if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6 && Date.now() - t0 < 700) goRef.current(dx < 0 ? 1 : -1)
+    }
+    el.addEventListener('touchstart', start, { passive: true })
+    el.addEventListener('touchend', end, { passive: true })
+    return () => {
+      el.removeEventListener('touchstart', start)
+      el.removeEventListener('touchend', end)
+    }
+  }, [])
+  const goRef = useRef(go)
+  useLayoutEffect(() => {
+    goRef.current = go
+  })
 
   const label = `${t.preview.open}: ${p.name} ${t.card.newTab}`
   return (
@@ -152,7 +199,19 @@ export default function QuickPreview({ slug, from, onClose, onSwitch }: Props) {
 
         <div className="qp__body">
           <div className="qp__main qp__in">
-            {views.length > 1 && (
+            <div className="qp__tools">
+              <div className={'vswitch qp__device is-' + (device === 'desktop' ? 'grid' : 'list')} role="group" aria-label={t.preview.device}>
+                <span className="vswitch__pill" aria-hidden="true" />
+                <button type="button" aria-pressed={device === 'desktop'} aria-label={t.preview.desktop} onClick={() => setDevice('desktop')}>
+                  <Monitor size={16} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{t.preview.desktop}</span>
+                </button>
+                <button type="button" aria-pressed={device === 'mobile'} aria-label={t.preview.mobile} onClick={() => setDevice('mobile')}>
+                  <Smartphone size={16} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{t.preview.mobile}</span>
+                </button>
+              </div>
+            {device === 'desktop' && views.length > 1 && (
               <div className="qp__tabs" role="tablist" aria-label={t.preview.desktop}>
                 {views.map((_, i) => (
                   <button
@@ -168,6 +227,9 @@ export default function QuickPreview({ slug, from, onClose, onSwitch }: Props) {
                 ))}
               </div>
             )}
+            </div>
+            <div className="qp__stage">
+            {device === 'desktop' ? (
             <div className="qp__frame">
               <span className="browser__bar" aria-hidden="true">
                 <i />
@@ -179,13 +241,29 @@ export default function QuickPreview({ slug, from, onClose, onSwitch }: Props) {
                 <img key={views[view]} src={asset(views[view])} alt={`${p.name} — ${t.preview.desktop}`} decoding="async" />
               </div>
             </div>
-            {view === 0 && <p className="qp__hint">{t.preview.scrollHint}</p>}
+            ) : (
+              <div className="qp__device-phone">
+                <div className="qp__phone-view" tabIndex={0} aria-label={t.preview.phoneHint}>
+                  {phoneShots.map((src, i) => (
+                    <img key={src} src={asset(src)} alt={i === 0 ? `${p.name} — ${t.preview.mobile}` : ''} decoding="async" />
+                  ))}
+                </div>
+              </div>
+            )}
+            </div>
+            {(device === 'mobile' || view === 0) && <p className="qp__hint">{device === 'mobile' ? t.preview.phoneHint : t.preview.scrollHint}</p>}
           </div>
 
           <aside className="qp__side">
-            <div className="qp__phone qp__in">
-              <img src={asset(p.images.mobile)} alt={`${p.name} — ${t.preview.mobile}`} decoding="async" width={585} height={1266} />
-            </div>
+            {device === 'desktop' ? (
+              <div className="qp__phone qp__in qp__side-shot">
+                <img src={asset(p.images.mobile)} alt={`${p.name} — ${t.preview.mobile}`} decoding="async" width={585} height={1266} />
+              </div>
+            ) : (
+              <div className="qp__mini qp__in qp__side-shot">
+                <img src={asset(p.images.desktopSmall)} alt={`${p.name} — ${t.preview.desktop}`} decoding="async" width={720} height={450} />
+              </div>
+            )}
             <div className="qp__info qp__in">
               <p className="qp__desc">{p.description[lang]}</p>
               <dl className="qp__dl">
