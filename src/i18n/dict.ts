@@ -55,6 +55,9 @@ const ua = {
     shown: (n: number) => `Показано: ${n}`,
     prev: 'Прокрутити ліворуч',
     next: 'Прокрутити праворуч',
+    view: 'Вигляд каталогу',
+    grid: 'Сітка',
+    list: 'Список',
   },
   preview: {
     close: 'Закрити перегляд',
@@ -188,6 +191,9 @@ const en: Dict = {
     shown: (n: number) => `Showing: ${n}`,
     prev: 'Scroll left',
     next: 'Scroll right',
+    view: 'Catalog view',
+    grid: 'Grid',
+    list: 'List',
   },
   preview: {
     close: 'Close preview',

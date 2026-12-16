@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Eye } from 'lucide-react'
+import { Eye, LayoutGrid, List } from 'lucide-react'
 import { useLang } from '../i18n/LangContext'
-import { categoryLabel, projects, usedCategories, type CategoryId, type Project } from '../data/projects'
-import { asset, gsap, isTouch, prefersReduced, ScrollTrigger } from '../lib/motion'
+import { categoryLabel, projects, projectTypes, usedCategories, type CategoryId, type Project } from '../data/projects'
+import { asset, Flip, gsap, isTouch, prefersReduced, ScrollTrigger } from '../lib/motion'
 import { usePreview } from '../lib/preview'
 import { useLongScroll } from '../lib/useLongScroll'
 import { Arrow, SectionLabel, useReveal } from './ui'
@@ -61,11 +61,26 @@ function useMode(): Mode {
 export default function Catalog() {
   const { t, lang } = useLang()
   const [filter, setFilterState] = useState<'all' | CategoryId>('all')
+  const [view, setView] = useState<'grid' | 'list'>('grid')
+  const flipState = useRef<Flip.FlipState | null>(null)
   const mode = useMode()
   const root = useRef<HTMLElement>(null)
   const grid = useRef<HTMLDivElement>(null)
   const busy = useRef(false)
   const changed = useRef(false)
+  const pending = useRef<'all' | CategoryId | null>(null)
+  const done = () => {
+    busy.current = false
+    const f = pending.current
+    const v = pendingView.current
+    pending.current = null
+    pendingView.current = null
+    if (f) setFilterRef.current(f)
+    else if (v) switchRef.current(v)
+  }
+  const pendingView = useRef<'grid' | 'list' | null>(null)
+  const switchRef = useRef<(v: 'grid' | 'list') => void>(() => {})
+  const setFilterRef = useRef<(f: 'all' | CategoryId) => void>(() => {})
   useReveal(root, [lang])
 
   const list = useMemo(() => (filter === 'all' ? projects : projects.filter((p) => p.category === filter)), [filter])
@@ -78,8 +93,13 @@ export default function Catalog() {
 
   // зміна фільтра: старі картки йдуть угору, нові приходять знизу по черзі
   const setFilter = (f: 'all' | CategoryId) => {
-    if (f === filter || busy.current) return
-    const cards = grid.current?.querySelectorAll('.card')
+    if (busy.current) {
+      // клік під час анімації не губимо: виконаємо його одразу після неї
+      pending.current = f
+      return
+    }
+    if (f === filter) return
+    const cards = grid.current?.querySelectorAll('.card, .row')
     if (!cards?.length || prefersReduced()) {
       setFilterState(f)
       return
@@ -98,17 +118,59 @@ export default function Catalog() {
     })
   }
   useLayoutEffect(() => {
+    setFilterRef.current = setFilter
+    switchRef.current = switchView
+  })
+  useLayoutEffect(() => {
     if (!changed.current) return
     changed.current = false
-    const cards = grid.current!.querySelectorAll('.card')
+    const cards = grid.current!.querySelectorAll('.card, .row')
     cards.forEach((c) => c.classList.add('is-in'))
     gsap.fromTo(
       cards,
       { opacity: 0, y: 36 },
-      { opacity: 1, y: 0, duration: 0.7, ease: 'expo.out', stagger: 0.06, clearProps: 'transform,opacity', onComplete: () => (busy.current = false) },
+      { opacity: 1, y: 0, duration: 0.6, ease: 'expo.out', stagger: 0.04, clearProps: 'transform,opacity', onComplete: done },
     )
     ScrollTrigger.refresh()
   }, [filter])
+
+  // перемикання «Сітка / Список»: назви проєктів перелітають на нові місця (GSAP Flip),
+  // решта вмісту зʼявляється хвилею
+  const switchView = (v: 'grid' | 'list') => {
+    if (busy.current) {
+      pendingView.current = v
+      return
+    }
+    if (v === view) return
+    if (!prefersReduced()) flipState.current = Flip.getState(grid.current!.querySelectorAll('[data-flip-id]'))
+    setView(v)
+  }
+  useLayoutEffect(() => {
+    const box = grid.current!
+    box.querySelectorAll('[data-reveal]').forEach((c) => c.classList.add('is-in'))
+    const st = flipState.current
+    flipState.current = null
+    if (!st) return
+    busy.current = true
+    Flip.from(st, {
+      targets: box.querySelectorAll('[data-flip-id]'),
+      duration: 0.85,
+      ease: 'expo.inOut',
+      scale: true,
+      absolute: true,
+      stagger: 0.025,
+      onComplete: () => {
+        done()
+        ScrollTrigger.refresh()
+      },
+    })
+    gsap.fromTo(
+      box.querySelectorAll('.flip-fade'),
+      { opacity: 0, y: 24 },
+      { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out', stagger: 0.025, delay: 0.3, clearProps: 'opacity,transform' },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view])
 
   return (
     <section id="projects" ref={root} className="catalog section" aria-labelledby="catalog-title">
@@ -127,14 +189,23 @@ export default function Catalog() {
         </header>
 
         <Filters filter={filter} setFilter={setFilter} counts={counts} />
-        <p className="cat-shown" aria-live="polite">
-          {t.catalog.shown(list.length)}
-        </p>
+        <div className="cat-bar">
+          <p className="cat-shown" aria-live="polite">
+            {t.catalog.shown(list.length)}
+          </p>
+          <ViewSwitch view={view} onChange={switchView} />
+        </div>
 
-        <div className="cat-grid" ref={grid}>
-          {list.map((p, i) => (
-            <Card key={p.slug + filter} p={p} slot={slots[i]} index={projects.indexOf(p)} />
-          ))}
+        <div className={'cat-body is-' + view} ref={grid}>
+          {view === 'grid' ? (
+            <div className="cat-grid">
+              {list.map((p, i) => (
+                <Card key={p.slug + filter} p={p} slot={slots[i]} index={projects.indexOf(p)} />
+              ))}
+            </div>
+          ) : (
+            <ProjectList list={list} filter={filter} />
+          )}
         </div>
       </div>
     </section>
@@ -238,9 +309,17 @@ function Card({ p, slot, index }: { p: Project; slot: Slot; index: number }) {
       rx(0)
       ry(0)
     }
+    // підпис «Переглянути сайт» виїжджає з того боку, звідки зайшла миша
+    const enter = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect()
+      const d = { l: e.clientX - r.left, r: r.right - e.clientX, t: e.clientY - r.top, b: r.bottom - e.clientY }
+      el.dataset.from = (Object.keys(d) as (keyof typeof d)[]).reduce((a, b) => (d[a] < d[b] ? a : b))
+    }
+    el.addEventListener('pointerenter', enter)
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerleave', leave)
     return () => {
+      el.removeEventListener('pointerenter', enter)
       el.removeEventListener('pointermove', move)
       el.removeEventListener('pointerleave', leave)
     }
@@ -254,7 +333,7 @@ function Card({ p, slot, index }: { p: Project; slot: Slot; index: number }) {
       style={{ '--span': slot.span, '--f': slot.f, '--acc': p.accent } as React.CSSProperties}
       data-reveal
     >
-      <a ref={media} className="card__media" href={p.url} target="_blank" rel="noopener noreferrer" aria-label={label}>
+      <a ref={media} className="card__media flip-fade" href={p.url} target="_blank" rel="noopener noreferrer" aria-label={label}>
         <div className="card__tilt">
           {slot.kind === 'd' ? (
             <>
@@ -285,13 +364,15 @@ function Card({ p, slot, index }: { p: Project; slot: Slot; index: number }) {
         </span>
       </a>
       <div className="card__body">
-        <p className="card__top">
+        <p className="card__top flip-fade">
           <span className="card__num">{num}</span>
           <span className="card__cat">{categoryLabel(p.category, lang)}</span>
         </p>
-        <h3 className="card__name">{p.name}</h3>
-        <p className="card__short">{p.short[lang]}</p>
-        <div className="card__actions">
+        <h3 className="card__name">
+          <span data-flip-id={'n-' + p.slug}>{p.name}</span>
+        </h3>
+        <p className="card__short flip-fade">{p.short[lang]}</p>
+        <div className="card__actions flip-fade">
           <a className="link-arrow" href={p.url} target="_blank" rel="noopener noreferrer" aria-label={label}>
             <span>{t.card.view}</span>
             <Arrow />
@@ -309,5 +390,148 @@ function Card({ p, slot, index }: { p: Project; slot: Slot; index: number }) {
         </div>
       </div>
     </article>
+  )
+}
+
+/** Перемикач «Сітка / Список»: лаймова підкладка переїжджає під активний варіант */
+function ViewSwitch({ view, onChange }: { view: 'grid' | 'list'; onChange: (v: 'grid' | 'list') => void }) {
+  const { t } = useLang()
+  return (
+    <div className={'vswitch is-' + view} role="group" aria-label={t.catalog.view}>
+      <span className="vswitch__pill" aria-hidden="true" />
+      <button type="button" aria-pressed={view === 'grid'} aria-label={t.catalog.grid} onClick={() => onChange('grid')}>
+        <LayoutGrid size={16} strokeWidth={1.8} aria-hidden="true" />
+        <span>{t.catalog.grid}</span>
+      </button>
+      <button type="button" aria-pressed={view === 'list'} aria-label={t.catalog.list} onClick={() => onChange('list')}>
+        <List size={16} strokeWidth={1.8} aria-hidden="true" />
+        <span>{t.catalog.list}</span>
+      </button>
+    </div>
+  )
+}
+
+/**
+ * Компактний список. На компʼютері за курсором пливе велике превʼю сайту:
+ * знімки стоять «плівкою» один під одним, і плівка доїжджає до потрібного кадру.
+ * На сенсорних екранах — маленька мініатюра прямо в рядку.
+ */
+function ProjectList({ list, filter }: { list: Project[]; filter: string }) {
+  const { t, lang } = useLang()
+  const open = usePreview()
+  const ol = useRef<HTMLOListElement>(null)
+  const fp = useRef<HTMLDivElement>(null)
+  const [hoverable] = useState(() => matchMedia('(hover: hover) and (pointer: fine)').matches)
+
+  useEffect(() => {
+    const box = ol.current!
+    const el = fp.current
+    if (!el || !hoverable) return
+    const film = el.querySelector<HTMLElement>('.fp__film')!
+    const reduce = prefersReduced()
+    const xTo = gsap.quickTo(el, 'x', { duration: reduce ? 0 : 0.7, ease: 'power3.out' })
+    const yTo = gsap.quickTo(el, 'y', { duration: reduce ? 0 : 0.7, ease: 'power3.out' })
+    const rTo = gsap.quickTo(el, 'rotation', { duration: 0.9, ease: 'power3.out' })
+    let lastX = 0
+    let shown = false
+    let cur = -1
+    const show = (on: boolean) => {
+      if (on === shown) return
+      shown = on
+      gsap.to(el, { autoAlpha: on ? 1 : 0, scale: on ? 1 : 0.7, duration: reduce ? 0 : 0.45, ease: on ? 'expo.out' : 'power2.in' })
+    }
+    const move = (e: PointerEvent) => {
+      const row = (e.target as HTMLElement).closest<HTMLElement>('.row')
+      if (!row) return show(false)
+      const i = Number(row.dataset.i)
+      if (i !== cur) {
+        cur = i
+        gsap.to(film, { yPercent: (-100 * i) / film.children.length, duration: reduce ? 0 : 0.75, ease: 'expo.out' })
+        el.style.setProperty('--acc', row.style.getPropertyValue('--acc'))
+      }
+      // превʼю праворуч від курсора, а біля правого краю — ліворуч
+      const x = e.clientX + (e.clientX > innerWidth * 0.55 ? -el.offsetWidth - 32 : 32)
+      const y = e.clientY - el.offsetHeight / 2
+      if (!shown) gsap.set(el, { x, y })
+      xTo(x)
+      yTo(y)
+      // нахил від швидкості руху миші
+      rTo(reduce ? 0 : gsap.utils.clamp(-8, 8, (e.clientX - lastX) * 0.6))
+      lastX = e.clientX
+      show(true)
+    }
+    const leave = () => {
+      show(false)
+      rTo(0)
+    }
+    box.addEventListener('pointermove', move)
+    box.addEventListener('pointerleave', leave)
+    addEventListener('scroll', leave, { passive: true })
+    return () => {
+      box.removeEventListener('pointermove', move)
+      box.removeEventListener('pointerleave', leave)
+      removeEventListener('scroll', leave)
+      gsap.killTweensOf([el, film])
+    }
+  }, [hoverable, list])
+
+  return (
+    <>
+      <ol className="cat-list" ref={ol}>
+        {list.map((p, i) => {
+          const label = `${t.card.view}: ${p.name} ${t.card.newTab}`
+          return (
+            <li key={p.slug + filter} className="row" data-i={i} style={{ '--acc': p.accent } as React.CSSProperties}>
+              <a className="row__link" href={p.url} target="_blank" rel="noopener noreferrer" aria-label={label}>
+                <span className="row__num flip-fade">{String(projects.indexOf(p) + 1).padStart(2, '0')}</span>
+                {!hoverable && (
+                  <span className="row__thumb flip-fade" aria-hidden="true">
+                    <img src={asset(p.images.desktopSmall)} alt="" loading="lazy" decoding="async" width={720} height={450} />
+                  </span>
+                )}
+                <span className="row__main">
+                  <span className="row__name">
+                    <span data-flip-id={'n-' + p.slug}>{p.name}</span>
+                  </span>
+                  <span className="row__cat flip-fade">{categoryLabel(p.category, lang)}</span>
+                </span>
+                <span className="row__type flip-fade">{projectTypes[p.type][lang]}</span>
+                <span className="row__go flip-fade" aria-hidden="true">
+                  <span className="row__go-txt">{t.card.view}</span>
+                  <Arrow />
+                </span>
+              </a>
+              <button
+                type="button"
+                className="icon-btn icon-btn--round row__quick flip-fade"
+                onClick={(e) => open(p.slug, e.currentTarget.closest('.row'))}
+                aria-label={`${t.card.quick}: ${p.name}`}
+                title={t.card.quick}
+              >
+                <Eye size={18} strokeWidth={1.6} aria-hidden="true" />
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+      {hoverable && (
+        <div className="fp" ref={fp} aria-hidden="true">
+          <div className="fp__in">
+            <span className="card__bar">
+              <i />
+              <i />
+              <i />
+            </span>
+            <div className="fp__view">
+              <div className="fp__film">
+                {list.map((p) => (
+                  <img key={p.slug} src={asset(p.images.desktopSmall)} alt="" decoding="async" width={720} height={450} />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   )
 }
