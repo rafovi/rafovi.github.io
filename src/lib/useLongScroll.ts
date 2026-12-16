@@ -14,7 +14,10 @@ export function useLongScroll<T extends HTMLElement>(autoOnTouch = false) {
     const img = view.querySelector<HTMLImageElement>('img.long')
     if (!img) return
     const calc = () => {
-      const shift = Math.max(0, img.getBoundingClientRect().height - view.clientHeight)
+      // висота БЕЗ 3D-нахилу рамки: getBoundingClientRect враховує rotate/scale і дає хибне число
+      const h = img.naturalWidth ? (img.offsetWidth * img.naturalHeight) / img.naturalWidth : img.offsetHeight
+      if (!h) return
+      const shift = Math.max(0, h - view.clientHeight)
       view.style.setProperty('--shift', `-${Math.round(shift)}px`)
       view.style.setProperty('--dur', `${Math.min(Math.max(shift / 260, 3), 9).toFixed(2)}s`)
     }
@@ -22,6 +25,7 @@ export function useLongScroll<T extends HTMLElement>(autoOnTouch = false) {
     ro.observe(view)
     ro.observe(img)
     img.addEventListener('load', calc)
+    if (img.complete) calc()
     let io: IntersectionObserver | undefined
     if (autoOnTouch && isTouch() && !prefersReduced()) {
       io = new IntersectionObserver(([e]) => view.classList.toggle('is-auto', e.isIntersecting), { threshold: 0.6 })
