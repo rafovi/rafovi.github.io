@@ -89,12 +89,6 @@ export default function Hero() {
           ease: 'none',
           scrollTrigger: { trigger: el, start: 'top top', end: 'bottom top', scrub: true },
         })
-        gsap.to('.deck__tilt', {
-          rotateX: 16,
-          scale: 1.12,
-          ease: 'none',
-          scrollTrigger: { trigger: el, start: 'top top', end: 'bottom top', scrub: true },
-        })
       }
     }, el)
     return () => ctx.revert()
@@ -173,6 +167,50 @@ function HeroDeck() {
     let st: ScrollTrigger | null = null
     const cleanups: (() => void)[] = []
     let cancelled = false
+    let visible = true
+    let handoff = 0
+    let handoffST: ScrollTrigger | null = null
+
+    /**
+     * Перехід до шоукейсу (лише миша): під час прокрутки циліндр повертається так,
+     * щоб попереду опинився ONYRA — перший сайт шоукейсу, — бічні вікна гаснуть,
+     * а переднє виїжджає вперед і вниз, назустріч блоку «У фокусі».
+     */
+    const faces = [...el.querySelectorAll<HTMLElement>('.deck__face')]
+    const mouse = el.querySelector<HTMLElement>('.deck__mouse')!
+    const makeHandoff = () => {
+      let a0 = 0
+      let off = 0
+      const ease = gsap.parseEase('power2.inOut')
+      return ScrollTrigger.create({
+        trigger: el.closest('section'),
+        start: 'top top',
+        end: 'bottom top',
+        scrub: 0.4,
+        onUpdate: (self) => {
+          const p = self.progress
+          if (p > 0 && handoff === 0) {
+            // запамʼятовуємо кут і шлях до найближчого положення «ONYRA попереду»
+            spin?.pause()
+            a0 = Number(gsap.getProperty(ring, 'rotationY')) || 0
+            off = -((((a0 % 360) + 540) % 360) - 180)
+          }
+          handoff = p
+          const k = ease(Math.min(p * 1.6, 1))
+          const a = a0 + off * k
+          gsap.set(ring, { rotationY: a })
+          gsap.set(mouse, { scale: 1 + 0.42 * k, y: el.clientHeight * 0.16 * k })
+          faces.forEach((f, i) => {
+            const w = Math.abs(((((a + (i * 360) / n) % 360) + 540) % 360) - 180)
+            f.style.opacity = String(1 - Math.min(w / 34, 1) * k)
+          })
+          if (p === 0) {
+            faces.forEach((f) => (f.style.opacity = ''))
+            if (visible) spin?.play()
+          }
+        },
+      })
+    }
 
     // анімуємо лише після розпакування зображень (без «вистрибування»)
     Promise.all(imgs.map((i) => i.decode().catch(() => {}))).then(() => {
@@ -191,15 +229,20 @@ function HeroDeck() {
           onUpdate: () => gsap.set(ring, { rotationY: proxy.a }),
           onComplete: () => {
             spin = gsap.to(ring, { rotationY: '-=360', duration: 70, ease: 'none', repeat: -1 })
-            // не крутимо, коли сцени не видно
+            // не крутимо, коли сцени не видно або її «розгортає» прокрутка
             st = ScrollTrigger.create({
               trigger: el,
               start: 'top bottom',
               end: 'bottom top',
-              onToggle: (s) => (s.isActive ? spin?.play() : spin?.pause()),
+              onToggle: (s) => {
+                visible = s.isActive
+                if (visible && handoff === 0) spin?.play()
+                else spin?.pause()
+              },
             })
           },
         })
+        if (!isTouch()) handoffST = makeHandoff()
         if (!isTouch()) {
           const rx = gsap.quickTo(el.querySelector('.deck__mouse'), 'rotationX', { duration: 1.2, ease: 'power3.out' })
           const ry = gsap.quickTo(el.querySelector('.deck__mouse'), 'rotationY', { duration: 1.2, ease: 'power3.out' })
@@ -225,6 +268,7 @@ function HeroDeck() {
       ro.disconnect()
       cleanups.forEach((c) => c())
       st?.kill()
+      handoffST?.kill()
       ctx.revert()
     }
   }, [])

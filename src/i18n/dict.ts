@@ -33,7 +33,13 @@ const ua = {
   featured: {
     label: 'У фокусі',
     title: 'Роботи, з яких варто почати',
-    note: 'Пʼять сайтів із різних ніш — від кінематографічного ресторану до інтернет-магазину.',
+    note: 'Сім сайтів із різних ніш — від кінематографічного ресторану до інтернет-магазину.',
+    carousel: 'Шоукейс проєктів',
+    prev: 'Попередній проєкт',
+    next: 'Наступний проєкт',
+    slide: (i: number, n: number, name: string) => `Проєкт ${i} з ${n}: ${name}`,
+    goTo: (name: string) => `Показати ${name}`,
+    drag: 'Тягніть або гортайте',
   },
   card: {
     view: 'Переглянути сайт',
@@ -160,7 +166,13 @@ const en: Dict = {
   featured: {
     label: 'In focus',
     title: 'Where to start',
-    note: 'Five sites across different niches — from a cinematic restaurant to an online store.',
+    note: 'Seven sites across different niches — from a cinematic restaurant to an online store.',
+    carousel: 'Project showcase',
+    prev: 'Previous project',
+    next: 'Next project',
+    slide: (i: number, n: number, name: string) => `Project ${i} of ${n}: ${name}`,
+    goTo: (name: string) => `Show ${name}`,
+    drag: 'Drag or swipe',
   },
   card: {
     view: 'View website',

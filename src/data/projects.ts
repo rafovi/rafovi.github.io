@@ -134,7 +134,7 @@ export const projects: Project[] = [
     stack: ['HTML', 'CSS', 'JavaScript'],
     accent: '#C79A86',
     images: img('oretty', 2),
-    featured: false,
+    featured: true,
   },
   {
     id: 3,
@@ -212,7 +212,7 @@ export const projects: Project[] = [
     stack: ['HTML', 'CSS', 'JavaScript'],
     accent: '#D0754F',
     images: img('orvena', 1),
-    featured: false,
+    featured: true,
   },
   {
     id: 6,
@@ -374,6 +374,10 @@ export const projects: Project[] = [
 
 /** Ніші, у яких реально є проєкти (для фільтрів) */
 export const usedCategories = categories.filter((c) => projects.some((p) => p.category === c.id))
-export const featuredProjects = projects.filter((p) => p.featured)
+/** Порядок у шоукейсі «У фокусі»: чергуємо темні й світлі палітри */
+const SHOWCASE_ORDER = ['onyra', 'clotwert', 'velmora', 'oretty', 'fatsion', 'lignaveo', 'orvena']
+export const featuredProjects = projects
+  .filter((p) => p.featured)
+  .sort((a, b) => (SHOWCASE_ORDER.indexOf(a.slug) + 1 || 99) - (SHOWCASE_ORDER.indexOf(b.slug) + 1 || 99))
 export const categoryLabel = (id: CategoryId, lang: Lang) =>
   categories.find((c) => c.id === id)?.label[lang] ?? id
