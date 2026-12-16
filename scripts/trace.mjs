@@ -9,7 +9,7 @@ await s.send('Emulation.setCPUThrottlingRate', { rate: +(process.env.RATE || 4) 
 if (process.env.NOFONT) await p.route(/\.woff2/, (r) => r.abort());
 if (process.env.NOCSS) await p.addInitScript((css) => { addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = css; document.head.append(s) }) }, process.env.NOCSS);
 await b.startTracing(p, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.stack'] });
-await p.goto('http://localhost:5690/', { waitUntil: 'load' });
+await p.goto(process.env.URL || 'http://localhost:5690/', { waitUntil: 'load' });
 await p.waitForTimeout(9000);
 const buf = await b.stopTracing();
 await b.close();
