@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { gsap, isTouch, prefersReduced } from '../lib/motion'
 import { useLang } from '../i18n/LangContext'
 import { SectionLabel, useReveal, Arrow } from './ui'
 import { go } from './Header'
@@ -47,6 +48,9 @@ const Specimens = [
   ),
 ]
 
+/** Ширина клітинок «бенто» (із 12 колонок): великі й малі чергуються */
+const SPANS = [7, 5, 4, 4, 4, 5, 4]
+
 export default function Why() {
   const { t, lang } = useLang()
   const root = useRef<HTMLElement>(null)
@@ -60,36 +64,61 @@ export default function Why() {
     return () => io.disconnect()
   }, [])
 
+  // світла панель «наїжджає» й розгортається на всю ширину під час прокрутки (лише миша)
+  useEffect(() => {
+    const el = root.current!
+    if (isTouch() || prefersReduced()) return
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        '.why__panel',
+        { scale: 0.92, y: 40 },
+        { scale: 1, y: 0, ease: 'none', scrollTrigger: { trigger: el, start: 'top bottom', end: 'top 15%', scrub: 0.5 } },
+      )
+    }, el)
+    return () => ctx.revert()
+  }, [])
+
+  // *слово* у заголовку — лаймове виділення, як «ВИДІЛЯЮТЬ» на першому екрані
+  const title = t.why.title.split('*').map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))
+
   return (
-    <section ref={root} className="why section" aria-labelledby="why-title">
-      <div className="wrap why__inner">
-        <header className="sec-head why__head">
-          <SectionLabel index="04">{t.why.label}</SectionLabel>
-          <h2 id="why-title" className="sec-title" data-reveal>
-            {t.why.title}
-          </h2>
-        </header>
-        <ul className="why__grid">
-          {t.why.items.map(([title, text], i) => {
-            const S = Specimens[i]
-            return (
-              <li key={i} className="why__cell" data-reveal style={{ '--d': i } as React.CSSProperties}>
-                <div className="why__spc" aria-hidden="true">
-                  {S && <S />}
-                </div>
-                <p className="why__idx">{String(i + 1).padStart(2, '0')}</p>
-                <h3 className="why__title">{title}</h3>
-                <p className="why__text">{text}</p>
-              </li>
-            )
-          })}
-          <li className="why__cell why__cell--cta" data-reveal style={{ '--d': 7 } as React.CSSProperties}>
-            <a href="#contact" onClick={(e) => go(e, 'contact')}>
-              <span>{t.nav.cta}</span>
-              <Arrow />
-            </a>
-          </li>
-        </ul>
+    <section ref={root} className="why" aria-labelledby="why-title">
+      <div className="why__panel">
+        <div className="wrap">
+          <header className="why__head">
+            <SectionLabel index="04">{t.why.label}</SectionLabel>
+            <h2 id="why-title" className="why__big" data-reveal>
+              {title}
+            </h2>
+          </header>
+          <ul className="why__bento">
+            {t.why.items.map(([itemTitle, text], i) => {
+              const S = Specimens[i]
+              const span = SPANS[i] ?? 4
+              return (
+                <li
+                  key={i}
+                  className={'why__cell' + (span >= 5 ? ' why__cell--lg' : '')}
+                  data-reveal
+                  style={{ '--d': i % 3, '--span': span } as React.CSSProperties}
+                >
+                  <div className="why__spc" aria-hidden="true">
+                    {S && <S />}
+                  </div>
+                  <p className="why__idx">{String(i + 1).padStart(2, '0')}</p>
+                  <h3 className="why__title">{itemTitle}</h3>
+                  <p className="why__text">{text}</p>
+                </li>
+              )
+            })}
+            <li className="why__cell why__cell--cta" data-reveal style={{ '--d': 2, '--span': 3 } as React.CSSProperties}>
+              <a href="#contact" onClick={(e) => go(e, 'contact')}>
+                <span>{t.nav.cta}</span>
+                <Arrow />
+              </a>
+            </li>
+          </ul>
+        </div>
       </div>
     </section>
   )

@@ -59,9 +59,14 @@ export default function Header() {
   const pillRef = useRef<HTMLSpanElement>(null)
   const ctaRef = useMagnetic<HTMLAnchorElement>(0.25)
 
-  // вигляд шапки після прокрутки
+  const progRef = useRef<HTMLElement>(null)
+  // вигляд шапки після прокрутки + тонка лінія прогресу сторінки (лише transform)
   useEffect(() => {
-    const on = () => setScrolled(scrollY > 40)
+    const on = () => {
+      setScrolled(scrollY > 40)
+      const max = document.documentElement.scrollHeight - innerHeight
+      progRef.current?.style.setProperty('transform', `scaleX(${max > 0 ? Math.min(scrollY / max, 1).toFixed(4) : 0})`)
+    }
     on()
     addEventListener('scroll', on, { passive: true })
     return () => removeEventListener('scroll', on)
@@ -129,6 +134,9 @@ export default function Header() {
   return (
     <>
       <header className={'header' + (scrolled ? ' is-scrolled' : '') + (open ? ' is-menu' : '')}>
+        <span className="header__progress" aria-hidden="true">
+          <i ref={progRef} />
+        </span>
         <div className="header__inner">
           <a href="#top" className="header__logo" aria-label={`${site.brand} — ${t.nav.home}`} onClick={(e) => go(e, 'top', () => setOpen(false))}>
             <Logo />

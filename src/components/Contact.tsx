@@ -21,8 +21,20 @@ export default function Contact() {
     const title = el.querySelector<HTMLElement>('.contact__title')!
     let tl: gsap.core.Timeline | undefined
     const st = ScrollTrigger.create({ trigger: title, start: 'top 85%', once: true, onEnter: () => (tl = weightWave(title, { stagger: 0.03 })) })
+    // фінальний екран заливається лаймом, коли доходимо до нього (і світлішає назад при поверненні)
+    const flood = ScrollTrigger.create({
+      trigger: el,
+      start: 'top 55%',
+      onEnter: () => el.classList.add('is-lime'),
+      onLeaveBack: () => el.classList.remove('is-lime'),
+    })
+    if (prefersReduced()) el.classList.add('is-lime')
 
-    if (isTouch() || prefersReduced()) return () => st.kill()
+    if (isTouch() || prefersReduced())
+      return () => {
+        st.kill()
+        flood.kill()
+      }
     // реакція на курсор
     const chars = [...title.querySelectorAll<HTMLElement>('.wt-char')]
     let raf = 0
@@ -60,6 +72,7 @@ export default function Contact() {
     addEventListener('scroll', leave, { passive: true })
     return () => {
       st.kill()
+      flood.kill()
       tl?.kill()
       cancelAnimationFrame(raf)
       title.removeEventListener('pointermove', move)
@@ -70,7 +83,8 @@ export default function Contact() {
 
   return (
     <section id="contact" ref={root} className="contact section" aria-labelledby="contact-title">
-      <div className="wrap">
+      <div className="contact__flood" aria-hidden="true" />
+      <div className="wrap contact__inner">
         <SectionLabel index="07">{t.contact.label}</SectionLabel>
         <WeightText as="h2" id="contact-title" className="contact__title wave-pending" lines={t.contact.title.map((l) => l.split(' '))} />
         <div className="contact__row">

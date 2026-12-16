@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import { ArrowUp } from 'lucide-react'
 import { useLang } from '../i18n/LangContext'
 import { contactLinks, site } from '../config/site'
 import { gsap, prefersReduced } from '../lib/motion'
@@ -76,7 +75,9 @@ export default function Footer() {
           </ul>
           <a href="#top" className="footer__up" onClick={(e) => go(e, 'top')}>
             <span>{t.footer.top}</span>
-            <ArrowUp size={18} aria-hidden="true" />
+            <span className="footer__up-ico">
+              <Arrow dir="n" />
+            </span>
           </a>
         </div>
         <p className="footer__word" aria-hidden="true">

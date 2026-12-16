@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLang } from '../i18n/LangContext'
 import { projects } from '../data/projects'
-import { asset, gsap, prefersReduced, ScrollTrigger } from '../lib/motion'
+import { asset, gsap, isTouch, prefersReduced, ScrollTrigger } from '../lib/motion'
 import { Arrow, SectionLabel, useReveal } from './ui'
 
 /** Приклад з портфоліо для кожної послуги (за slug) */
@@ -11,7 +11,27 @@ export default function Services() {
   const { t, lang } = useLang()
   const root = useRef<HTMLElement>(null)
   const [active, setActive] = useState(0)
+  const [prev, setPrev] = useState(-1)
+  const cur = useRef(0)
+  const activate = (i: number) => {
+    if (i === cur.current || i < 0) return
+    setPrev(cur.current)
+    cur.current = i
+    setActive(i)
+  }
   useReveal(root, [lang])
+
+  // сенсорні екрани: активний рядок — той, що проходить через середину екрана (без наведення)
+  useEffect(() => {
+    if (!isTouch()) return
+    const rows = [...root.current!.querySelectorAll<HTMLElement>('.svc__row')]
+    const io = new IntersectionObserver(
+      (es) => es.forEach((e) => e.isIntersecting && activate(rows.indexOf(e.target as HTMLElement))),
+      { rootMargin: '-45% 0px -45% 0px' },
+    )
+    rows.forEach((r) => io.observe(r))
+    return () => io.disconnect()
+  }, [])
 
   // лінії рядків «прокреслюються» при появі
   useEffect(() => {
@@ -46,13 +66,17 @@ export default function Services() {
                 <li
                   key={i}
                   className={'svc__row' + (active === i ? ' is-active' : '')}
-                  onMouseEnter={() => setActive(i)}
-                  onFocusCapture={() => setActive(i)}
+                  onMouseEnter={() => activate(i)}
+                  onFocusCapture={() => activate(i)}
                 >
                   <span className="svc__num" aria-hidden="true">
                     {String(i + 1).padStart(2, '0')}
                   </span>
-                  <h3 className="svc__title">{title}</h3>
+                  <h3 className="svc__title">
+                    <span className="svc__roll" data-text={title}>
+                      <span>{title}</span>
+                    </span>
+                  </h3>
                   <p className="svc__text">{text}</p>
                   {p && (
                     <a className="svc__ex" href={p.url} target="_blank" rel="noopener noreferrer">
@@ -70,8 +94,14 @@ export default function Services() {
                 const p = projects.find((x) => x.slug === s)
                 if (!p) return null
                 return (
-                  <figure key={s} className={'svc__shot' + (active === i ? ' is-on' : '')} style={{ '--acc': p.accent } as React.CSSProperties}>
-                    <img src={asset(p.images.desktopSmall)} alt="" loading="lazy" decoding="async" width={720} height={450} />
+                  <figure
+                    key={s}
+                    className={'svc__shot' + (active === i ? ' is-on' : prev === i ? ' was-on' : '')}
+                    style={{ '--acc': p.accent } as React.CSSProperties}
+                  >
+                    <div className="svc__shot-in">
+                      <img src={asset(p.images.desktopSmall)} alt="" loading="lazy" decoding="async" width={720} height={450} />
+                    </div>
                     <figcaption>
                       <span>{String(i + 1).padStart(2, '0')}</span>
                       {p.name}

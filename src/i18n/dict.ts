@@ -92,7 +92,7 @@ const ua = {
   },
   why: {
     label: 'Чому RAFOVI',
-    title: 'Сайт, зроблений під вас, а не під шаблон',
+    title: 'Сайт, зроблений *під вас*, а не під шаблон',
     items: [
       ['Індивідуальний дизайн', 'Кожен сайт — окремий візуальний стиль під конкретну нішу.'],
       ['Будь-які екрани', 'Окремо продумую вигляд на телефоні, планшеті й компʼютері.'],
@@ -230,7 +230,7 @@ const en: Dict = {
   },
   why: {
     label: 'Why RAFOVI',
-    title: 'Made for you, not for a template',
+    title: 'Made *for you*, not for a template',
     items: [
       ['Custom design', 'Every site gets its own visual language for its niche.'],
       ['Every screen', 'Phone, tablet and desktop layouts are designed separately.'],
