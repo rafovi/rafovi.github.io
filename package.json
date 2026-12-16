@@ -11,7 +11,8 @@
     "shots": "node scripts/shots.mjs",
     "webp": "node scripts/webp.mjs",
     "og": "node scripts/og.mjs",
-    "audit": "node scripts/audit.mjs"
+    "audit": "node scripts/audit.mjs",
+    "longshot": "node scripts/longshot.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter-tight": "^5.3.1",

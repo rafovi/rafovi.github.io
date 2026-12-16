@@ -19,7 +19,7 @@ export function useLongScroll<T extends HTMLElement>(autoOnTouch = false) {
       if (!h) return
       const shift = Math.max(0, h - view.clientHeight)
       view.style.setProperty('--shift', `-${Math.round(shift)}px`)
-      view.style.setProperty('--dur', `${Math.min(Math.max(shift / 260, 3), 9).toFixed(2)}s`)
+      view.style.setProperty('--dur', `${Math.min(Math.max(shift / 800, 3), 18).toFixed(2)}s`)
     }
     const ro = new ResizeObserver(calc)
     ro.observe(view)

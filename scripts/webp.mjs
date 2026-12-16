@@ -18,20 +18,18 @@ await sharp(`${RAW}/${slug}-desktop.png`).resize(1440, 900, { position: 'top' })
 await sharp(`${RAW}/${slug}-desktop.png`).resize(720, 450, { position: 'top' }).webp(q).toFile(`${OUT}/desktop-720.webp`);
 await sharp(`${RAW}/${slug}-mobile.png`).resize(585, 1266, { position: 'top' }).webp(q).toFile(`${OUT}/mobile.webp`);
 
-// довгий знімок: ширина 1200, не довше ~6000 px (вага!)
-const full = sharp(`${RAW}/${slug}-desktop-full.png`);
-const { height } = await full.metadata();
-const cut = Math.min(height, 7200);
-await sharp(`${RAW}/${slug}-desktop-full.png`)
-  .extract({ left: 0, top: 0, width: 1440, height: cut })
-  .resize(1200)
-  .webp({ quality: 72, effort: 6 })
-  .toFile(`${OUT}/long.webp`);
+// довгий знімок: увесь сайт до підвалу (знімок scripts/longshot.mjs), ширина ≤1000, WebP ≤16000 px
+const LONG = process.env.LONG || `../скрины/long/${slug}.png`;
+const { height } = await sharp(LONG, { limitInputPixels: false }).metadata();
+const lw = Math.min(1000, Math.floor((16000 * 1440) / height));
+await sharp(LONG, { limitInputPixels: false }).resize(lw).webp({ quality: 68, effort: 6 }).toFile(`${OUT}/long.webp`);
 
+const full = sharp(`${RAW}/${slug}-desktop-full.png`);
+const { height: fh } = await full.metadata();
 const ys = extras.split(',').filter(Boolean).map(Number);
 for (const [i, y] of ys.entries()) {
   await sharp(`${RAW}/${slug}-desktop-full.png`)
-    .extract({ left: 0, top: Math.min(y, height - 900), width: 1440, height: 900 })
+    .extract({ left: 0, top: Math.min(y, fh - 900), width: 1440, height: 900 })
     .resize(1200, 750)
     .webp(q)
     .toFile(`${OUT}/extra-${i + 1}.webp`);
