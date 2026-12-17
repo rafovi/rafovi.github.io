@@ -57,3 +57,6 @@ export function lockScroll(lock: boolean) {
 }
 
 export const asset = (p: string) => import.meta.env.BASE_URL + p
+
+/** Подія: орбіта першого екрана «передає» шоукейсу проєкт (detail — slug), коли починається прокрутка вниз */
+export const HERO_PICK = 'rafovi:hero-pick'

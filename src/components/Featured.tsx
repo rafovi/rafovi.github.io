@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useLang } from '../i18n/LangContext'
 import { categoryLabel, featuredProjects, projectTypes, type Project } from '../data/projects'
-import { asset, gsap, isTouch, prefersReduced, ScrollTrigger } from '../lib/motion'
+import { asset, gsap, HERO_PICK, isTouch, prefersReduced, ScrollTrigger } from '../lib/motion'
 import { createGLFade, type GLFade } from '../lib/glFade'
 import { usePreview } from '../lib/preview'
 import { Arrow, Button, LinkButton, SectionLabel, useReveal } from './ui'
@@ -285,7 +285,32 @@ export default function Featured() {
     document.addEventListener('visibilitychange', onVis)
 
     startAuto()
+
+    /**
+     * Орбіта на першому екрані «передає» проєкт, що був у центрі на початку прокрутки.
+     * Якщо він є в шоукейсі — показуємо саме його: поки блок ще нижче екрана, підміняємо миттєво,
+     * якщо вже видно — звичайним переходом. Проєкти поза шоукейсом його не змінюють.
+     */
+    const onPick = (e: Event) => {
+      const i = LIST.findIndex((q) => q.slug === (e as CustomEvent<string>).detail)
+      if (i < 0 || i === s.cur || s.busy) return
+      const stage = el.querySelector('.sc-stage')!
+      if (stage.getBoundingClientRect().top < innerHeight * 0.85) return jump(i)
+      s.cur = i
+      s.textIntro = false
+      if (imgA.current) imgA.current.src = src(LIST[i])
+      ensure(i).then((im) => {
+        if (im && s.gl && !s.phone && s.cur === i) {
+          s.gl.set(im, im)
+          s.gl.render(0, 1)
+        }
+      })
+      setIdx(i)
+      startAuto()
+    }
+    addEventListener(HERO_PICK, onPick)
     return () => {
+      removeEventListener(HERO_PICK, onPick)
       ro.disconnect()
       near.disconnect()
       vis.disconnect()

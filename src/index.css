@@ -947,12 +947,31 @@ html.motion .hero__scroll i::after {
   perspective: 1800px;
   perspective-origin: 50% 10%;
   z-index: 1;
+  /* горизонтальний жест крутить орбіту, вертикальний — прокручує сторінку */
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.deck.is-drag,
+.deck.is-drag .deck__face {
+  cursor: grabbing;
 }
 .deck__tilt,
 .deck__mouse {
   position: absolute;
   inset: 0;
   transform-style: preserve-3d;
+}
+/* прозорі 3D-шари не перехоплюють натискання — клікабельні лише самі вікна */
+.deck__tilt,
+.deck__mouse,
+.deck__stage,
+.deck__ring {
+  pointer-events: none;
+}
+.deck__face {
+  pointer-events: auto;
 }
 html.motion .deck:not(.is-ready) .deck__tilt {
   opacity: 0;
@@ -983,6 +1002,25 @@ html.motion .deck:not(.is-ready) .deck__tilt {
   background: var(--bg2);
   backface-visibility: hidden;
   transform: rotateY(calc(var(--i) * 360deg / var(--n))) translateZ(var(--r, 800px));
+  cursor: pointer;
+  -webkit-user-drag: none;
+  transition: border-color 0.35s ease;
+}
+.deck__url {
+  transition: color 0.35s ease;
+}
+.deck__face img {
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+/* наведення: рамка й адреса загоряються кольором проєкту, обертання триває */
+@media (hover: hover) {
+  .deck__face:hover {
+    border-color: color-mix(in srgb, var(--acc) 75%, #2e2e2e);
+  }
+  .deck__face:hover .deck__url {
+    color: var(--fg);
+  }
 }
 .deck__bar {
   display: flex;

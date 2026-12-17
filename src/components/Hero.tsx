@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useLang } from '../i18n/LangContext'
 import { projects, usedCategories } from '../data/projects'
-import { asset, gsap, isTouch, prefersReduced, ScrollTrigger } from '../lib/motion'
+import { asset, gsap, HERO_PICK, isTouch, prefersReduced, ScrollTrigger } from '../lib/motion'
 import { WeightText, weightWave } from './WeightText'
 import { LinkButton } from './ui'
 import { go } from './Header'
@@ -137,9 +137,15 @@ export default function Hero() {
   )
 }
 
+/** Секунд на повний оберт */
+const TURN = 38
+/** Нормалізація кута до (-180, 180] */
+const wrap = (x: number) => ((((x % 360) + 540) % 360) - 180)
+
 /**
- * Циліндр-карусель із живих сайтів: вікна браузера стоять по колу
- * й повільно обертаються. Наведення — пауза, миша — легкий нахил.
+ * Циліндр-карусель із живих сайтів: вікна браузера стоять по колу й безперервно обертаються.
+ * Кут рахує власний цикл (gsap.ticker): базова швидкість + інерційний поштовх (прокрутка, кидок),
+ * що плавно згасає. Наведення й натиснута кнопка обертання не зупиняють. Вікна — посилання на сайти.
  */
 function HeroDeck() {
   const ref = useRef<HTMLDivElement>(null)
@@ -148,69 +154,148 @@ function HeroDeck() {
     const el = ref.current!
     const ring = el.querySelector<HTMLElement>('.deck__ring')!
     const tilt = el.querySelector<HTMLElement>('.deck__tilt')!
+    const mouse = el.querySelector<HTMLElement>('.deck__mouse')!
+    const faces = [...el.querySelectorAll<HTMLElement>('.deck__face')]
     const n = projects.length
+    const STEP = 360 / n
+    const BASE = -360 / TURN
+    let radius = 800
     const size = () => {
       const w = el.clientWidth
       const fw = Math.round(Math.min(Math.max(w * (innerWidth < 700 ? 0.6 : 0.3), 210), 520))
-      const r = Math.round((fw / 2 / Math.tan(Math.PI / n)) * 1.06)
+      radius = Math.round((fw / 2 / Math.tan(Math.PI / n)) * 1.06)
       el.style.setProperty('--fw', fw + 'px')
-      el.style.setProperty('--r', r + 'px')
+      el.style.setProperty('--r', radius + 'px')
     }
     size()
     const ro = new ResizeObserver(size)
     ro.observe(el)
 
     const reduce = prefersReduced()
+    const touch = isTouch()
     const imgs = [...el.querySelectorAll('img')]
     const ctx = gsap.context(() => {})
-    let spin: gsap.core.Tween | null = null
-    let st: ScrollTrigger | null = null
     const cleanups: (() => void)[] = []
     let cancelled = false
-    let visible = true
-    let handoff = 0
-    let handoffST: ScrollTrigger | null = null
 
-    /**
-     * Перехід до шоукейсу (лише миша): під час прокрутки циліндр повертається так,
-     * щоб попереду опинився ONYRA — перший сайт шоукейсу, — бічні вікна гаснуть,
-     * а переднє виїжджає вперед і вниз, назустріч блоку «У фокусі».
-     */
-    const faces = [...el.querySelectorAll<HTMLElement>('.deck__face')]
-    const mouse = el.querySelector<HTMLElement>('.deck__mouse')!
-    const makeHandoff = () => {
-      let a0 = 0
-      let off = 0
-      const ease = gsap.parseEase('power2.inOut')
-      return ScrollTrigger.create({
-        trigger: el.closest('section'),
-        start: 'top top',
-        end: 'bottom top',
-        scrub: 0.4,
-        onUpdate: (self) => {
-          const p = self.progress
-          if (p > 0 && handoff === 0) {
-            // запамʼятовуємо кут і шлях до найближчого положення «ONYRA попереду»
-            spin?.pause()
-            a0 = Number(gsap.getProperty(ring, 'rotationY')) || 0
-            off = -((((a0 % 360) + 540) % 360) - 180)
-          }
-          handoff = p
-          const k = ease(Math.min(p * 1.6, 1))
-          const a = a0 + off * k
-          gsap.set(ring, { rotationY: a })
-          gsap.set(mouse, { scale: 1 + 0.42 * k, y: el.clientHeight * 0.16 * k })
-          faces.forEach((f, i) => {
-            const w = Math.abs(((((a + (i * 360) / n) % 360) + 540) % 360) - 180)
-            f.style.opacity = String(1 - Math.min(w / 34, 1) * k)
-          })
-          if (p === 0) {
-            faces.forEach((f) => (f.style.opacity = ''))
-            if (visible) spin?.play()
-          }
-        },
-      })
+    /* ---------- стан обертання ---------- */
+    const m = {
+      ang: 140, // поточний кут кільця
+      speed: 0, // 0…1 — частка базової швидкості (плавний розгін після вступу)
+      boost: 0, // інерційна добавка, °/с, згасає сама
+      k: 0, // вага «передачі» в шоукейс (0 — вільне обертання, 1 — проєкт зафіксовано попереду)
+      lock: -1, // проєкт, який іде в шоукейс
+      sent: -1, // про який проєкт уже повідомили шоукейс
+      run: false, // цикл запущено (після вступу)
+      visible: true,
+      kShown: -1,
     }
+    if (import.meta.env.DEV) (window as unknown as { __deck: typeof m }).__deck = m
+    const front = (a: number) => {
+      let best = 0
+      let bd = 999
+      for (let i = 0; i < n; i++) {
+        const d = Math.abs(wrap(a + i * STEP))
+        if (d < bd) {
+          bd = d
+          best = i
+        }
+      }
+      return best
+    }
+    const paint = () => {
+      ring.style.transform = `rotateY(${m.ang.toFixed(3)}deg)`
+      const k = m.k
+      if (k > 0) {
+        faces.forEach((f, i) => (f.style.opacity = String(1 - Math.min(Math.abs(wrap(m.ang + i * STEP)) / 34, 1) * k)))
+      } else if (m.kShown !== 0) {
+        faces.forEach((f) => (f.style.opacity = ''))
+      }
+      if (k !== m.kShown) {
+        gsap.set(mouse, { scale: 1 + 0.42 * k, y: el.clientHeight * 0.16 * k })
+        m.kShown = k
+      }
+    }
+
+    /* ---------- перетягування (миша й палець): клік ≠ перетягування ---------- */
+    const drag = { id: -1, x0: 0, y0: 0, x: 0, t: 0, v: 0, on: false, moved: false }
+    const degPerPx = () => (180 / (Math.PI * radius)) * 1.5
+
+    const tick = (_t: number, dtMs: number) => {
+      if (!m.run || !m.visible) return
+      const dt = Math.min(dtMs / 1000, 0.05)
+      const free = 1 - m.k
+      // базове обертання не зупиняється навіть під час перетягування — рука лише додає свій рух
+      m.ang += (BASE * m.speed + (drag.on ? 0 : m.boost)) * free * dt
+      m.boost *= Math.exp(-dt * 1.6)
+      if (Math.abs(m.boost) < 0.01) m.boost = 0
+      // «передача»: орбіта плавно притягує проєкт, запамʼятований на початку прокрутки вниз
+      if (m.k > 0) {
+        if (m.lock < 0) m.lock = front(m.ang)
+        m.ang += -wrap(m.ang + m.lock * STEP) * (1 - Math.exp(-dt * 14 * m.k))
+      }
+      if (m.k >= 0.03 && m.sent !== m.lock) {
+        m.sent = m.lock
+        dispatchEvent(new CustomEvent(HERO_PICK, { detail: projects[m.lock].slug }))
+      }
+      if (m.k < 0.03) m.sent = -1
+      paint()
+    }
+
+    const onDown = (e: PointerEvent) => {
+      if (!m.run || (e.pointerType === 'mouse' && e.button !== 0)) return
+      drag.id = e.pointerId
+      drag.x0 = drag.x = e.clientX
+      drag.y0 = e.clientY
+      drag.t = performance.now()
+      drag.v = 0
+      drag.on = false
+      drag.moved = false
+    }
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerId !== drag.id) return
+      const dx = e.clientX - drag.x0
+      const dy = e.clientY - drag.y0
+      if (!drag.on) {
+        if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) return void (drag.id = -1) // це прокрутка сторінки
+        if (Math.abs(dx) < 8) return
+        drag.on = drag.moved = true
+        el.classList.add('is-drag')
+        m.boost = 0
+      }
+      const now = performance.now()
+      const d = (e.clientX - drag.x) * degPerPx()
+      m.ang += d * (1 - m.k)
+      const dt = Math.max(now - drag.t, 1) / 1000
+      drag.v = drag.v * 0.6 + (d / dt) * 0.4
+      drag.x = e.clientX
+      drag.t = now
+    }
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerId !== drag.id) return
+      drag.id = -1
+      if (!drag.on) return
+      drag.on = false
+      el.classList.remove('is-drag')
+      // кидок: швидкість руки стає поштовхом, що згасає (інерція)
+      if (performance.now() - drag.t < 90) m.boost = gsap.utils.clamp(-420, 420, drag.v)
+      // клік після перетягування не відкриває сайт
+      setTimeout(() => (drag.moved = false), 0)
+    }
+    const onClick = (e: MouseEvent) => {
+      if (drag.moved) {
+        e.preventDefault()
+        e.stopPropagation()
+        drag.moved = false
+      }
+    }
+    const noDrag = (e: Event) => e.preventDefault()
+    el.addEventListener('click', onClick, true)
+    el.addEventListener('dragstart', noDrag)
+    cleanups.push(() => {
+      el.removeEventListener('click', onClick, true)
+      el.removeEventListener('dragstart', noDrag)
+    })
 
     // анімуємо лише після розпакування зображень (без «вистрибування»)
     Promise.all(imgs.map((i) => i.decode().catch(() => {}))).then(() => {
@@ -219,47 +304,83 @@ function HeroDeck() {
       if (reduce) return
       ctx.add(() => {
         gsap.from(tilt, { yPercent: 40, opacity: 0, duration: 1.6, ease: 'expo.out', delay: 0.2 })
-        const proxy = { a: 140 }
-        gsap.set(ring, { rotationY: 140 })
-        gsap.to(proxy, {
-          a: 0,
+        paint()
+        gsap.to(m, {
+          ang: 0,
           duration: 2.6,
           delay: 0.2,
           ease: 'expo.out',
-          onUpdate: () => gsap.set(ring, { rotationY: proxy.a }),
+          onUpdate: paint,
           onComplete: () => {
-            spin = gsap.to(ring, { rotationY: '-=360', duration: 70, ease: 'none', repeat: -1 })
-            // не крутимо, коли сцени не видно або її «розгортає» прокрутка
-            st = ScrollTrigger.create({
-              trigger: el,
-              start: 'top bottom',
-              end: 'bottom top',
-              onToggle: (s) => {
-                visible = s.isActive
-                if (visible && handoff === 0) spin?.play()
-                else spin?.pause()
-              },
-            })
+            m.run = true
+            // плавний розгін до базової швидкості — без ривка після вступу
+            gsap.to(m, { speed: 1, duration: 1.4, ease: 'power2.inOut' })
           },
         })
-        if (!isTouch()) handoffST = makeHandoff()
-        if (!isTouch()) {
-          const rx = gsap.quickTo(el.querySelector('.deck__mouse'), 'rotationX', { duration: 1.2, ease: 'power3.out' })
-          const ry = gsap.quickTo(el.querySelector('.deck__mouse'), 'rotationY', { duration: 1.2, ease: 'power3.out' })
+        gsap.ticker.add(tick)
+        cleanups.push(() => gsap.ticker.remove(tick))
+
+        // крутимо, поки сцену видно (увесь перший екран, а не лише самий верх сторінки)
+        const vis = ScrollTrigger.create({ trigger: el, start: 'top bottom', end: 'bottom top', onToggle: (st) => (m.visible = st.isActive) })
+        cleanups.push(() => vis.kill())
+
+        // інерція від прокрутки: кожен рух сторінки трохи підганяє орбиту, поштовх згасає
+        let lastY = scrollY
+        let lastT = 0
+        const onScroll = () => {
+          const y = scrollY
+          const now = performance.now()
+          // запамʼятовуємо проєкт у центрі на початку руху вниз (і після паузи, поки передача ще не почалась)
+          if (y < 4) m.lock = -1
+          else if (y > lastY && m.k < 0.03 && (m.lock < 0 || now - lastT > 400)) m.lock = front(m.ang)
+          lastT = now
+          const dy = Math.abs(y - lastY)
+          lastY = y
+          if (!m.visible || drag.on) return
+          m.boost = Math.max(m.boost - Math.min(dy, 120) * 0.22, -60)
+        }
+        addEventListener('scroll', onScroll, { passive: true })
+        cleanups.push(() => removeEventListener('scroll', onScroll))
+
+        el.addEventListener('pointerdown', onDown)
+        addEventListener('pointermove', onMove, { passive: true })
+        addEventListener('pointerup', onUp)
+        addEventListener('pointercancel', onUp)
+        cleanups.push(() => {
+          el.removeEventListener('pointerdown', onDown)
+          removeEventListener('pointermove', onMove)
+          removeEventListener('pointerup', onUp)
+          removeEventListener('pointercancel', onUp)
+        })
+
+        if (!touch) {
+          /**
+           * Перехід до шоукейсу (миша): у міру прокрутки орбіта притягує проєкт, який був у центрі
+           * на початку прокрутки, бічні вікна гаснуть, а переднє виїжджає назустріч блоку «У фокусі».
+           * Назад — притягування відпускається, обертання триває з того ж кута.
+           */
+          const ease = gsap.parseEase('power2.inOut')
+          const ho = ScrollTrigger.create({
+            trigger: el.closest('section'),
+            start: 'top top',
+            end: 'bottom top',
+            scrub: 0.4,
+            onUpdate: (self) => {
+              const p = self.progress
+              // перші ~15% прокрутки блоку орбіта крутиться вільно, далі за ~півблоку «передає» проєкт
+              m.k = ease(gsap.utils.clamp(0, 1, (p - 0.15) / 0.5))
+            },
+          })
+          cleanups.push(() => ho.kill())
+
+          const rx = gsap.quickTo(mouse, 'rotationX', { duration: 1.2, ease: 'power3.out' })
+          const ry = gsap.quickTo(mouse, 'rotationY', { duration: 1.2, ease: 'power3.out' })
           const move = (e: PointerEvent) => {
-            rx(((e.clientY / innerHeight) - 0.5) * -6)
-            ry(((e.clientX / innerWidth) - 0.5) * 10)
+            rx((e.clientY / innerHeight - 0.5) * -6)
+            ry((e.clientX / innerWidth - 0.5) * 10)
           }
           addEventListener('pointermove', move, { passive: true })
-          const enter = () => spin && gsap.to(spin, { timeScale: 0, duration: 0.8 })
-          const leave = () => spin && gsap.to(spin, { timeScale: 1, duration: 0.8 })
-          el.addEventListener('pointerenter', enter)
-          el.addEventListener('pointerleave', leave)
-          cleanups.push(() => {
-            removeEventListener('pointermove', move)
-            el.removeEventListener('pointerenter', enter)
-            el.removeEventListener('pointerleave', leave)
-          })
+          cleanups.push(() => removeEventListener('pointermove', move))
         }
       })
     })
@@ -267,8 +388,6 @@ function HeroDeck() {
       cancelled = true
       ro.disconnect()
       cleanups.forEach((c) => c())
-      st?.kill()
-      handoffST?.kill()
       ctx.revert()
     }
   }, [])
@@ -288,6 +407,7 @@ function HeroDeck() {
                   rel="noopener noreferrer"
                   tabIndex={-1}
                   aria-hidden="true"
+                  draggable={false}
                   style={{ '--i': i, '--acc': p.accent } as React.CSSProperties}
                 >
                   <span className="deck__bar">
@@ -296,7 +416,7 @@ function HeroDeck() {
                     <i />
                     <span className="deck__url">rafovi.github.io/{p.slug}</span>
                   </span>
-                  <img src={asset(p.images.desktopSmall)} alt="" width={720} height={450} decoding="async" fetchPriority={i < 3 ? 'high' : 'low'} />
+                  <img src={asset(p.images.desktopSmall)} alt="" width={720} height={450} decoding="async" draggable={false} fetchPriority={i < 3 ? 'high' : 'low'} />
                 </a>
               ))}
             </div>
